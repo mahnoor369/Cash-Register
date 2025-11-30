@@ -1,0 +1,287 @@
+** start of index.html **
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cash Register</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>Cash Register</h1>
+
+      <div class="price-box">
+        <span>Price:</span>
+        <span id="price-display">$0.00</span>
+      </div>
+
+      <div class="controls">
+        <label for="cash">Customer Cash:</label>
+        <input id="cash" type="number" step="0.01" min="0" />
+        <button id="purchase-btn">Purchase</button>
+      </div>
+
+      <p id="change-due">Status: </p>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
+
+** end of index.html **
+
+** start of styles.css **
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0f172a;
+  color: #e5e7eb;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+.container {
+  background: #111827;
+  border-radius: 0.75rem;
+  padding: 2rem 2.5rem;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  max-width: 420px;
+  width: 100%;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 1.5rem;
+  color: #fbbf24;
+}
+
+.price-box {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+  font-size: 1.1rem;
+}
+
+.controls {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+label {
+  flex: 0 0 auto;
+}
+
+#cash {
+  flex: 1 1 auto;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid #4b5563;
+  background: #020617;
+  color: #e5e7eb;
+}
+
+#cash:focus {
+  outline: none;
+  border-color: #fbbf24;
+}
+
+#purchase-btn {
+  flex: 0 0 auto;
+  padding: 0.4rem 0.8rem;
+  border-radius: 0.375rem;
+  border: none;
+  background: #22c55e;
+  color: #04101f;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#purchase-btn:hover {
+  background: #16a34a;
+}
+
+#change-due {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  min-height: 2.4rem;
+  border-radius: 0.375rem;
+  background: #020617;
+  border: 1px solid #4b5563;
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+}
+
+
+** end of styles.css **
+
+** start of script.js **
+
+// Global variables provided/required by the project
+let price = 19.5;
+let cid = [
+  ["PENNY", 1.01],
+  ["NICKEL", 2.05],
+  ["DIME", 3.1],
+  ["QUARTER", 4.25],
+  ["ONE", 90],
+  ["FIVE", 55],
+  ["TEN", 20],
+  ["TWENTY", 60],
+  ["ONE HUNDRED", 100]
+];
+
+// DOM elements
+const cashInput = document.getElementById("cash");
+const purchaseBtn = document.getElementById("purchase-btn");
+const changeDue = document.getElementById("change-due");
+const priceDisplay = document.getElementById("price-display");
+
+// Show current price
+priceDisplay.textContent = `$${price.toFixed(2)}`;
+
+// Currency values map (highest to lowest for making change)
+const DENOMINATIONS = [
+  ["ONE HUNDRED", 100],
+  ["TWENTY", 20],
+  ["TEN", 10],
+  ["FIVE", 5],
+  ["ONE", 1],
+  ["QUARTER", 0.25],
+  ["DIME", 0.1],
+  ["NICKEL", 0.05],
+  ["PENNY", 0.01]
+];
+
+// Helper: format number to 2 decimals as string with $ and trim trailing zeros like tests
+function formatAmount(num) {
+  return `$${Number(num.toFixed(2))}`;
+}
+
+// Core change calculation logic
+function getChangeStatus(price, cash, cidInput) {
+  let changeDue = Number((cash - price).toFixed(2));
+  const drawer = cidInput.map(row => [row[0], row[1]]);
+  const totalCid = Number(
+    drawer.reduce((sum, [, amount]) => sum + amount, 0).toFixed(2)
+  );
+
+  if (changeDue === 0) {
+    return { status: "EXACT", change: [] };
+  }
+
+  if (totalCid < changeDue) {
+    return { status: "INSUFFICIENT_FUNDS", change: [] };
+  }
+
+  if (totalCid === changeDue) {
+    // CLOSED: return all cash in drawer as change, in highest-to-lowest order
+    const changeArr = [];
+    for (const [name, value] of DENOMINATIONS) {
+      const inDrawer = drawer.find(row => row[0] === name);
+      if (inDrawer && inDrawer[1] > 0) {
+        changeArr.push([name, inDrawer[1]]);
+      }
+    }
+    return { status: "CLOSED", change: changeArr };
+  }
+
+  // Status: OPEN attempt to make exact change using highest to lowest
+  const changeArr = [];
+  let remaining = changeDue;
+
+  for (const [name, val] of DENOMINATIONS) {
+    const drawerItem = drawer.find(row => row[0] === name);
+    if (!drawerItem) continue;
+
+    let available = drawerItem[1];
+    let used = 0;
+
+    while (remaining >= val && available >= val) {
+      remaining = Number((remaining - val).toFixed(2));
+      available = Number((available - val).toFixed(2));
+      used = Number((used + val).toFixed(2));
+    }
+
+    if (used > 0) {
+      changeArr.push([name, used]);
+    }
+  }
+
+  if (remaining > 0) {
+    return { status: "INSUFFICIENT_FUNDS", change: [] };
+  }
+
+  return { status: "OPEN", change: changeArr };
+}
+
+// Build output string exactly as tests expect
+function buildOutputString(result) {
+  if (result.status === "EXACT") {
+    return "No change due - customer paid with exact cash";
+  }
+
+  let output = `Status: ${result.status}`;
+  if (result.status === "INSUFFICIENT_FUNDS") {
+    return output;
+  }
+
+  // OPEN or CLOSED: append denominations
+  result.change.forEach(([name, amount]) => {
+    output += ` ${name}: ${formatAmount(amount)}`;
+  });
+
+  return output;
+}
+
+// Handler for purchase
+function handlePurchase() {
+  const cashValue = Number(cashInput.value);
+
+  if (!cashInput.value || isNaN(cashValue)) {
+    return;
+  }
+
+  if (cashValue < price) {
+    alert("Customer does not have enough money to purchase the item");
+    return;
+  }
+
+  const result = getChangeStatus(price, cashValue, cid);
+  const message = buildOutputString(result);
+  changeDue.textContent = message;
+
+  // Update cid only when we actually give out change and drawer is not CLOSED
+  if (result.status === "OPEN") {
+    // Subtract used amounts from cid
+    const changeMap = new Map(result.change);
+    cid = cid.map(([name, amount]) => {
+      const used = changeMap.get(name) || 0;
+      return [name, Number((amount - used).toFixed(2))];
+    });
+  }
+}
+
+// Events: click and Enter key
+purchaseBtn.addEventListener("click", handlePurchase);
+
+cashInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    handlePurchase();
+  }
+});
+
+
+** end of script.js **
+
